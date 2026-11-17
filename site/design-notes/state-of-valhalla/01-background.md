@@ -2,7 +2,7 @@
 ## Part 1: The Road to Valhalla {.subtitle}
 
 #### Brian Goetz {.author}
-#### July 2026 {.date}
+#### December 2026 {.date}
 
 > _This is the first of several documents describing the current State of
 > Valhalla.  
@@ -14,9 +14,9 @@ bringing more flexible flattened data types to JVM-based languages, in order to
 restore alignment between the programming model and the performance
 characteristics of modern hardware.  (It got its unofficial start much earlier;
 the designers of Java wanted to include value types in the initial version of
-the language.)  As of this writing, Project Valhalla is about to preview its
-first major JEP, [Value Classes and Objects][jep401].  (If you want to compare
-with where we started, see our [founding document][values0].)
+the language.)  As of this writing, Project Valhalla has previewed its first
+major JEP, [Value Classes and Objects][jep401].  (If you want to compare with
+where we started, see our [founding document][values0].)
 
 Java has eight built-in types (primitives) that model the most common simple
 values -- numbers, characters, and booleans.  Their programming model and
@@ -35,10 +35,12 @@ users. This may have been a pragmatic (and to some degree, necessary) compromise
 in 1995, but the costs of this compromise remain to this day.  
 
 While it might seem a nice idea to "just get rid of primitives", doing so would
-come at the cost of breaking everyone's code (and mental models.)  So Project
-Valhalla aims to do the next best thing -- to reduce this gap, to the degree
-practical.  This would make it possible, for example, to write new classes that
-exhibit the runtime characteristics of today's primitives.  
+break everyone's code (and mental model.)  But also, many of the differences
+between primitives and objects are there for a good reason; it is just that the
+gap between them is wide and inflexible.  So Project Valhalla aims to do the
+next best thing -- to narrow this gap and make it more navigable, so that
+programmers don't have to choose between the extremes of good abstraction and
+good runtime characteristics.
 
 ## Flatness and density
 
@@ -121,7 +123,7 @@ something special and magical (and so are its arrays), and this non-uniformity
 ripples throughout the language, libraries, and runtime.
 
 The compromise made in 1995 was that _everything the user can define_ is an
-object, but these eight built-in types are not objects, and we cannot define new
+object.  These eight built-in types are not objects, and we cannot define new
 ones like them.  It was surely a forced move at the time; compilation and
 runtime technology was not up to the challenge of optimizing away the cost of
 modeling numbers as objects, and if there was not a ready path to good numeric
@@ -164,19 +166,19 @@ dynamically typed libraries such as reflection (where everything is expressed as
 Going through reference companion types is not all bad; the meaning of
 `ArrayList<Integer>` is clear enough, and autoboxing lets us deal with such
 types in a syntactically convenient way.  But there are sharp edges.  Objects
-have identity, whereas primitives do not; boxing and unboxing are not able to
-fully paper over this gap.  Each time we convert from `Integer` to `int` the
-identity is lost, and when we convert from `int` to an `Integer`, a fresh (but
-accidental) identity is created, which can inhibit valuable runtime
-optimizations.  While `int` boxes to `Integer`, `int[]` does not box to
-`Integer[]`.  And the relationships between primitives and their corresponding
-wrappers are entirely ad-hoc (they're even sometimes, but not always, spelled
-the same way!); you just have to keep this in your head (and in your code).
+have identity, whereas primitives do not; boxing and unboxing do not fully paper
+over this gap.  Each time we convert from `Integer` to `int` the identity is
+lost, and when we convert from `int` to an `Integer`, a fresh (but accidental)
+identity is created, which can inhibit valuable runtime optimizations.  While
+`int` boxes to `Integer`, `int[]` cannot box to `Integer[]`.  And the
+relationships between primitives and their corresponding wrappers are entirely
+ad-hoc (they're even sometimes, but not always, spelled the same way!); you just
+have to keep this in your head (and in your code).
 
-Developers know that boxing is not only irregular, but also costly; absent
-heroic optimizations, boxing conversion entails heap allocation, and using box
-types as fields entails indirection.  Boxes have the same problems as we saw
-with points above, just with smaller payloads.  
+Developers know that boxing is not only irregular, but also has a runtime cost;
+absent heroic optimizations, boxing conversion entails heap allocation, and
+using box types as fields entails indirection.  Boxes have the same problems as
+we saw with points above, just with smaller payloads.  
 
 ### And the costs roll on 
 
@@ -226,7 +228,7 @@ like an exaggeration at the time.)  But identity is only the first of many
 differences between primitives and objects that will need to be aligned to fully
 achieve our flatness and density goals.  
 
-The motto of Project Vahalla is:
+The broader ambition of Project Vahalla is: 
 
 > Codes like a class, works like an int.
 
@@ -235,10 +237,10 @@ classes that offer the runtime characteristics of primitives, rather than having
 to choose between the flexibility of objects and the efficiency of primitives.
 But flatness and density are not the only interesting and desirable
 characteristics of primitives; primitives are non-nullable (which is usually
-what numeric code wants), have a different initialization behavior (initialized
-to zero and immediately usable, rather than initialized to null), and support
-conversions and numeric operators.  Developers would like to be able to code
-classes that work in these ways too.  
+what numeric code prefers), have a different initialization behavior
+(initialized to zero and immediately usable, rather than initialized to null),
+and support conversions and numeric operators.  Developers would like to be able
+to code classes that work in these ways too.  
 
 Where practical, we follow the approach of "give up something to get something",
 where users can opt out of unneeded degrees of freedom to make programs simpler,
