@@ -23,10 +23,10 @@ direction.
 ## Exploration: null restriction
 
 The obvious next "knob" to explore was null restriction.  Many developers are
-familiar with non-nullable types in other Java-like languages such as `C#`,
-frequently denoted with the type modifier `!`, and have surely thought "why
-don't we 'just' add that to Java." When it became clear that Valhalla was going
-to have to confront nullity in some way or other in order to expose more
+familiar with explicitly nullable or non-nullable types in other languages,
+frequently denoted with the type modifiers `?` and `!`, and have surely thought
+"why don't we 'just' add that to Java." When it became clear that Valhalla was
+going to have to confront nullity in some way or other in order to expose more
 opportunities for flattening, it seemed an obvious opportunity to kill two birds
 with one stone -- more flattening, more type safety.  (Spoiler: it did not work
 out that way.)
@@ -101,10 +101,12 @@ is possibly more suited to  _variables_ than for _types_.)
 ### Generics
 
 Generics were designed with the assumption that reference types are always
-nullable.  This means that generic classes can be non-parametric in the
-nullability of their type arguments -- and some important ones actually are.  
+nullable.  This undermines our ability to say "now that we have null-restricted
+types, we can just use these as generic type arguments", because some generic
+classes have assumptions about nullity that would interfere with this.
 
-Most generic types are null-parametric; consider a simple `Box` class:
+To be clear, _most_ generic types do not have this problem; consider a simple
+`Box` class:
 
     class Box<T> { 
         boolean isEmpty() { ... }
@@ -117,26 +119,25 @@ what you put in is a `T`, what you take out will also be a `T`.  If you
 instantate a `Box<String!>`, then the argument to `putIn` will be converted to
 `String!` before calling `putIn`, and if it is null, will be rejected before
 being put in the box.  If null is outside the value set of `T`, you won't get
-nulls out.  This generic class is parametric in the nullability of `T`.  
+nulls out.  This generic class is entirely well behaved when instantiated with
+null-restricted type arguments.
 
-Unfortunately, some generic types, such as `Map` and `Optional`, are not
-null-parametric, as they assume that `null` is a valid value for any `T`. (When
-all types are known to be nullable, null becomes a tempting universal sentinel
-value.)
+Unfortunately, some generic types, such as `Map` and `Optional`, are not as
+well-behaved.  `Map` takes advantage of the fact that `null` is a convenient
+universal sentinel, when all possible instantiations of `V` include null: 
 
     interface Map<K, V> { 
         V get(K k);
         ...
     }
 
-What does `Map::get` do when presented with a key that is not in the map?  It
-returns `null`.  But if we have a `Map<String!, String!>`, then `null` is not a
-valid member of the value set of `V`, and therefore returning `null` from `get`
-would be unsound.  `Map`, as currently written, is not parametric in the
-nullability of `V`.  This was not a problem when `Map` was written, but if we
-try to introduce non-nullable reference types, we break the underlying
-assumption that type variables are nullable, and all the code that was written
-with it.
+When presented with a key that is not in the map, `Map::get` returns `null`. But
+if we have a `Map<String!, String!>`, then `null` is not a valid member of the
+value set of `V`, and therefore returning `null` from `get` would be unsound.
+`Map`, as currently written, is not compatible with null-restricted type
+arguments.  This was not a problem when `Map` was written, but if we try to
+introduce non-nullable reference types, we break the underlying assumption that
+type variables are nullable, and all the code that was written with it.
 
 `Optional` has a related problem in the other direction.
 
@@ -158,8 +159,9 @@ allow `?` to be used on type variables and let `Map::get` return `V?`, at the
 cost of some additional complexity.  But existing generic code would then have
 to be updated to use this feature.  
 
-So what do we do about generic classes that are not parametric in their
-nullability?  Do we let clients instantiate `Map<String!, String!>`, and hope
+So if we want to extend the types system to include null-restricted types, what
+do we do about the possibility of generic classes that make contrary assumptions
+about null?  Do we let clients instantiate `Map<String!, String!>`, and hope
 they do not call `Map::get` before the author of `Map` gets around to updating
 the API to reflect the new linguistic assumptions?  Or do we not allow clients
 to instantiate generics with null-restricted types until the generic class opts
@@ -248,12 +250,17 @@ language features promised more than they delivered; they were pervasive
 throughout the language; they were disruptive for the ecosystem; and the end
 result was unpleasant to use. 
 
-Emotional? Java! was unpleasant not only because the code was gummed up with
-nullity sigils everywhere, but because _nullity is not important enough to
-warrant this much shelf space_.  Errant nulls are annoying, of course, but are
-far from the biggest problem faced by Java developers.  Having nullity infect
-every type use is too much "cure" for a mild "disease".  But, as we'll see in
-the next section, it got worse.
+Emotional? Java! was unpleasant to use for both a shallow and a deeper reason.
+The shallow reason is obvious enough: the code was gummed up with nullity sigils
+everywhere.  But more importantly: 
+
+> Nullity is not important enough to warrant so much shelf space.
+
+Sure, errant nulls are annoying, but are far from the biggest problem faced by
+Java developers.  But having nullity infect every type use is too much "cure"
+for a mild "disease"; having to think about "should it be null" at every turn
+adds more mental load than it is worth.  (And, as we'll see in the next section,
+it got worse.)
 
 ## Exploration: atomicity control
 
@@ -388,24 +395,31 @@ everything they can to encourage composition.  Having to reassert the properties
 you need at every compositional step results in uglier and more error-prone
 code.  
 
-## So, where does this leave us? 
+## Summary: atomicity control
 
-What started with an obvious-seeming idea -- let's "just" add bangs to Java --
-turns out to be both expensive and unsatisafying.  And it got worse when we took
-the next logical step, trying to balance safe-by-default with the need for
-controlled relaxation of atomcity.  While the result was not intrinsically
-unworkable, and some of the challenges we have raised so far (and these were
-just the highlights) are potentially individually surmountable, it quickly
-becomes clear that in the aggregate, the costs are just too high and the
-benefits too weak.  
+Just as with nulls, what started with a sensible idea -- let's let developer opt
+out of atomicity where needed, while remaining safe by default -- again spiraled
+into something fairly unpleasant and unsatisfying.  While the result was not
+intrinsically unworkable, and some of the challenges we have raised so far (and
+these were just the highlights) are potentially individually surmountable, it
+quickly becomes clear that in the aggregate, the costs are just too high and the
+benefits too weak:
+
+> Atomicity is not important enough to warrant so much shelf space.
 
 So, are we cooked?  Not quite, but we may have to change directions.  Our
 conclusion is that we've been attacking the problem the wrong way, trying to
-invent a grand unified object model where each identifiable runtime behavior is
-captured in a single language feature.  This might be flexible and principled,
-but in this case didn't make for a pleasant programming experience.
+invent a grand unified object model where each identifiable behavior is captured
+in a single "knob", and let runtime characteristics like layout emerge from the
+combination of knob settings.  This might be flexible and principled, but in
+this case didn't make for a pleasant programming experience.
 
-In the next installment, we'll offer an alternative to the "independent knobs"
+If there is a route out of this situation, it must strike a tricky balance: if
+user abstractions are to opt out of nullability and atomicity, as primitives do,
+we cannot do so sneakily, but also, we don't want programmers having to think
+about them all the time either.  
+
+In the next installment, we'll offer an alternative to the independent-knobs
 approach explored here, one which draws more directly on the experience of Java
 and other languages.  
 
